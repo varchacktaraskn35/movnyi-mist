@@ -1,0 +1,61 @@
+@baseUrl = http://localhost:8080
+@token = PASTE_JWT_HERE
+
+### Health
+GET {{baseUrl}}/api/health
+
+### Levels
+GET {{baseUrl}}/api/levels
+
+### Situations A1
+GET {{baseUrl}}/api/situations?level=A1
+
+### Learning items
+GET {{baseUrl}}/api/situations/1/items
+
+### Register
+POST {{baseUrl}}/api/auth/register
+Content-Type: application/json
+
+{
+  "email": "student@example.com",
+  "displayName": "Taras",
+  "password": "password1",
+  "levelId": 1
+}
+
+### Login
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "student@example.com",
+  "password": "password1"
+}
+
+### Add to dictionary
+POST {{baseUrl}}/api/dictionary/1
+Authorization: Bearer {{token}}
+
+### My dictionary
+GET {{baseUrl}}/api/dictionary
+Authorization: Bearer {{token}}
+
+### Test
+GET {{baseUrl}}/api/tests/by-situation/1
+
+### Submit test
+POST {{baseUrl}}/api/tests/1/submit
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "answers": [
+    { "questionId": 1, "answer": "Рахунок, будь ласка." },
+    { "questionId": 2, "answer": "Я хотів би замовити каву." }
+  ]
+}
+
+### Progress
+GET {{baseUrl}}/api/progress
+Authorization: Bearer {{token}}
