@@ -21,6 +21,9 @@ public class LearningController(AppDbContext db) : ControllerBase
         var query = db.Situations.AsNoTracking();
         if (!string.IsNullOrWhiteSpace(level))
         {
+            // OWASP ZAP: level=%00 давав 500 (нульовий байт у запиті до PostgreSQL)
+            if (level.Length > 5 || !level.All(char.IsAsciiLetterOrDigit))
+                return BadRequest(new { error = "Некоректний код рівня. Приклад: A1." });
             var code = level.Trim().ToUpperInvariant();
             query = query.Where(x => x.Level.Code == code);
         }

@@ -144,6 +144,7 @@ if (app.Configuration.GetValue("Features:ForwardedHeaders", false))
 }
 
 app.UseMiddleware<ExceptionHandlingMiddleware>();
+app.UseMiddleware<SecurityHeadersMiddleware>();
 
 // Прапорці функцій (feature flags) задаються змінними середовища Features__*.
 if (app.Configuration.GetValue("Features:Swagger", app.Environment.IsDevelopment()))
