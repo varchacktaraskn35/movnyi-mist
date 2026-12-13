@@ -31,6 +31,26 @@ docker compose up --build -d
 
 Піднімаються три контейнери: `db` (PostgreSQL 16), `api` (http://localhost:8080) і `web` (front-end на nginx, http://localhost:5173).
 
+## Відтворюваність (ПЗ 26)
+- Версії зафіксовані: .NET SDK 8.0 (`global.json`), NuGet-пакети з транзитивними (`packages.lock.json`, відновлення з `--locked-mode`), Node.js 22 (`engines`, `.nvmrc`), npm-пакети (`package-lock.json`, `npm ci`), базові образи Docker з тегами `8.0`, `22-alpine`, `16-alpine`.
+- Хост бази всередині Compose — назва сервісу `db`, а не `localhost` (задається в `docker-compose.yml`).
+- Перевірка на чистій машині, де встановлено лише Git і Docker (PowerShell):
+
+```powershell
+git clone -b pz26/reproducibility https://github.com/varchacktaraskn35/movnyi-mist.git
+cd movnyi-mist\backend
+Copy-Item .env.example .env
+docker compose up --build -d
+docker compose ps
+curl.exe http://localhost:8080/api/health/ready
+```
+
+Очікується три контейнери у стані `Up` і відповідь `Healthy`; застосунок відкривається на http://localhost:5173.
+
+## Тести і логи
+- Модульні тести: `dotnet test MovnyiMist.Tests` (xUnit, покриття — `--collect:"XPlat Code Coverage"`).
+- Логи — JSON у stdout через Serilog: `docker compose logs -f api`. Рівні налаштовуються в секції `Serilog` файлів `appsettings*.json`.
+
 ## Налаштування через змінні середовища
 | Змінна | Призначення |
 | --- | --- |

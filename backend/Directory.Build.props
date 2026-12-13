@@ -1,0 +1,6 @@
+<Project>
+  <!-- ПЗ 26: фіксуємо точні версії всіх NuGet-пакетів, включно з транзитивними (packages.lock.json) -->
+  <PropertyGroup>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+  </PropertyGroup>
+</Project>
