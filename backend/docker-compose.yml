@@ -36,12 +36,6 @@ services:
       Features__HttpsRedirection: "false"
     ports:
       - "8080:8080"
-    healthcheck:
-      # в образі aspnet немає curl/wget, тому перевіряємо, що порт 8080 приймає з'єднання
-      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080' || exit 1"]
-      interval: 10s
-      timeout: 3s
-      retries: 5
 
   web:
     build:
@@ -51,7 +45,7 @@ services:
     restart: unless-stopped
     depends_on:
       api:
-        condition: service_healthy
+        condition: service_started
     ports:
       - "5173:80"
 
