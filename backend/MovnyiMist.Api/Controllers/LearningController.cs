@@ -18,9 +18,12 @@ public class LearningController(AppDbContext db) : ControllerBase
     [HttpGet("situations")]
     public async Task<IActionResult> GetSituations([FromQuery] string? level = null)
     {
-        var query = db.Situations.AsNoTracking().Include(x => x.Level).AsQueryable();
+        var query = db.Situations.AsNoTracking();
         if (!string.IsNullOrWhiteSpace(level))
-            query = query.Where(x => x.Level.Code == level.ToUpper());
+        {
+            var code = level.Trim().ToUpperInvariant();
+            query = query.Where(x => x.Level.Code == code);
+        }
 
         var result = await query
             .OrderBy(x => x.Id)

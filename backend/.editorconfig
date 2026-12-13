@@ -1,0 +1,11 @@
+root = true
+
+[*.cs]
+indent_style = space
+indent_size = 4
+dotnet_sort_system_directives_first = true
+csharp_style_namespace_declarations = file_scoped:warning
+csharp_prefer_braces = when_multiline:suggestion
+dotnet_style_readonly_field = true:warning
+# CA1848: для навчального проєкту LoggerMessage-делегати не обов'язкові
+dotnet_diagnostic.CA1848.severity = suggestion
