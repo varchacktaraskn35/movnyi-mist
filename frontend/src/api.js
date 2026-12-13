@@ -47,7 +47,7 @@ export async function api(path, options = {}) {
   try {
     response = await fetch(`${API_URL}${path}`, { ...options, headers });
   } catch {
-    throw new Error('Не вдалося підключитися до сервера. Перевірте, чи запущено Back-end на localhost:8080.');
+    throw new Error('Не вдалося підключитися до сервера. Спробуйте за хвилину.');
   }
 
   if (response.status === 204) return null;
