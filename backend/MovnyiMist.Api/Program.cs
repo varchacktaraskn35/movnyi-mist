@@ -11,11 +11,23 @@ using MovnyiMist.Api.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
-var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
-    ?? throw new InvalidOperationException("Connection string 'DefaultConnection' is not configured.");
+// На PaaS (Render, Railway) база передається як DATABASE_URL у форматі postgres://user:pass@host:port/db
+var connectionString = DatabaseUrl.ToNpgsql(builder.Configuration["DATABASE_URL"])
+    ?? builder.Configuration.GetConnectionString("DefaultConnection");
+if (string.IsNullOrWhiteSpace(connectionString))
+    throw new InvalidOperationException("Connection string 'DefaultConnection' or DATABASE_URL is not configured.");
 
 var jwtKey = builder.Configuration["Jwt:Key"]
     ?? throw new InvalidOperationException("JWT key is not configured.");
+if (Encoding.UTF8.GetByteCount(jwtKey) < 32)
+    throw new InvalidOperationException("JWT key must be at least 32 bytes (HMAC-SHA256).");
+
+// У Production пишемо структуровані JSON-логи в stdout: їх збирає Docker або хостинг.
+if (builder.Environment.IsProduction())
+{
+    builder.Logging.ClearProviders();
+    builder.Logging.AddJsonConsole();
+}
 
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseNpgsql(connectionString));
@@ -50,6 +62,7 @@ builder.Services
     });
 
 builder.Services.AddAuthorization();
+builder.Services.AddHealthChecks().AddDbContextCheck<AppDbContext>("database");
 builder.Services.AddScoped<TokenService>();
 builder.Services.AddSingleton<TestScoringService>();
 builder.Services.AddControllers();
@@ -101,17 +114,20 @@ var app = builder.Build();
 
 app.UseMiddleware<ExceptionHandlingMiddleware>();
 
-if (app.Environment.IsDevelopment())
+// Прапорці функцій (feature flags) задаються змінними середовища Features__*.
+if (app.Configuration.GetValue("Features:Swagger", app.Environment.IsDevelopment()))
 {
     app.UseSwagger();
     app.UseSwaggerUI();
 }
 
-app.UseHttpsRedirection();
+if (app.Configuration.GetValue("Features:HttpsRedirection", false))
+    app.UseHttpsRedirection();
 app.UseCors("Frontend");
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
+app.MapHealthChecks("/api/health/ready");
 
 // Для навчального MVP база створюється автоматично при першому запуску.
 // У командній/production-розробці цей крок варто замінити EF Core migrations.
