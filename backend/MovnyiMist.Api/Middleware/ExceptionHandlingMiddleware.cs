@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Text.Json;
 
@@ -20,7 +21,8 @@ public class ExceptionHandlingMiddleware(RequestDelegate next, ILogger<Exception
             var payload = JsonSerializer.Serialize(new
             {
                 error = "Внутрішня помилка сервера.",
-                traceId = context.TraceIdentifier
+                // Той самий traceId, що й у JSON-лозі: за ним знаходимо помилку в логах
+                traceId = Activity.Current?.TraceId.ToString() ?? context.TraceIdentifier
             });
 
             await context.Response.WriteAsync(payload);

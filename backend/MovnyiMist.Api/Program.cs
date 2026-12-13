@@ -8,9 +8,12 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using MovnyiMist.Api.Data;
+using MovnyiMist.Api.Logging;
 using MovnyiMist.Api.Middleware;
 using MovnyiMist.Api.Models;
 using MovnyiMist.Api.Services;
+using Serilog;
+using Serilog.Events;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -25,12 +28,14 @@ var jwtKey = builder.Configuration["Jwt:Key"]
 if (Encoding.UTF8.GetByteCount(jwtKey) < 32)
     throw new InvalidOperationException("JWT key must be at least 32 bytes (HMAC-SHA256).");
 
-// У Production пишемо структуровані JSON-логи в stdout: їх збирає Docker або хостинг.
-if (builder.Environment.IsProduction())
-{
-    builder.Logging.ClearProviders();
-    builder.Logging.AddJsonConsole();
-}
+// ПЗ 25: структуровані JSON-логи через Serilog у stdout (їх збирає Docker або хостинг).
+// Рівні задаються в секції "Serilog" appsettings*.json: у Production Debug вимкнено.
+builder.Host.UseSerilog((context, services, logger) => logger
+    .ReadFrom.Configuration(context.Configuration)
+    .ReadFrom.Services(services)
+    .Enrich.FromLogContext()
+    .Enrich.WithProperty("App", "movnyi-mist-api")
+    .WriteTo.Console(JsonLog.Create(colorByLevel: context.HostingEnvironment.IsDevelopment())));
 
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseNpgsql(connectionString));
@@ -143,6 +148,22 @@ if (app.Configuration.GetValue("Features:ForwardedHeaders", false))
     app.UseForwardedHeaders(forwarded);
 }
 
+// INFO на кожен запит: метод, URL, IP клієнта, код відповіді, тривалість
+app.UseSerilogRequestLogging(options =>
+{
+    options.MessageTemplate = "HTTP {RequestMethod} {RequestPath} responded {StatusCode} in {Elapsed:0.0} ms";
+    options.GetLevel = (http, _, ex) =>
+        ex is not null || http.Response.StatusCode >= 500 ? LogEventLevel.Error
+        : http.Response.StatusCode >= 400 ? LogEventLevel.Warning
+        : LogEventLevel.Information;
+    options.EnrichDiagnosticContext = (diagnostics, http) =>
+    {
+        diagnostics.Set("ClientIp", http.Connection.RemoteIpAddress?.ToString() ?? "unknown");
+        diagnostics.Set("QueryString", http.Request.QueryString.Value ?? string.Empty);
+        // Лише технічний id користувача: email, паролі й токени в лог не пишемо
+        diagnostics.Set("UserId", http.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? "anonymous");
+    };
+});
 app.UseMiddleware<ExceptionHandlingMiddleware>();
 app.UseMiddleware<SecurityHeadersMiddleware>();
 
@@ -170,4 +191,16 @@ using (var scope = app.Services.CreateScope())
     await db.Database.EnsureCreatedAsync();
 }
 
-await app.RunAsync();
+try
+{
+    await app.RunAsync();
+}
+catch (Exception ex)
+{
+    Log.Fatal(ex, "API stopped unexpectedly");
+    throw;
+}
+finally
+{
+    await Log.CloseAndFlushAsync();
+}
