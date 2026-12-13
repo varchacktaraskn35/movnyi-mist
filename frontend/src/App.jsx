@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  BookOpen, CheckCircle2, ChevronLeft, CircleUserRound, GraduationCap,
-  Heart, LogIn, LogOut, Menu, RefreshCw, Search, Trophy, X
+  ArrowRight, CheckCircle2, ChevronDown, ChevronLeft,
+  Heart, LogIn, LogOut, Menu, RefreshCw, Search, X
 } from 'lucide-react';
 import { api, clearSession, getStoredUser, saveSession } from './api.js';
 import { ErrorState, Loading } from './components/Ui.jsx';
@@ -13,6 +13,7 @@ function App() {
   const [user, setUser] = useState(getStoredUser());
   const [view, setView] = useState('home');
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
   const [auth, setAuth] = useState(initialAuth);
   const [authBusy, setAuthBusy] = useState(false);
@@ -47,12 +48,13 @@ function App() {
 
   useEffect(() => {
     let active = true;
-    Promise.all([api('/levels'), api(`/situations?level=${level}`)])
-      .then(([lvls, sits]) => { if (active) { setLevels(lvls); setSituations(sits); setServerOk(true); setHomeError(''); } })
+    const mine = user ? api('/progress').catch(() => []) : Promise.resolve([]);
+    Promise.all([api('/levels'), api(`/situations?level=${level}`), mine])
+      .then(([lvls, sits, prog]) => { if (active) { setLevels(lvls); setSituations(sits); setProgress(prog); setServerOk(true); setHomeError(''); } })
       .catch(e => { if (active) { setHomeError(e.message); setServerOk(false); } })
       .finally(() => { if (active) setHomeBusy(false); });
     return () => { active = false; };
-  }, [level, homeReload]);
+  }, [level, homeReload, user]);
 
   function loadHome() { setHomeBusy(true); setHomeReload(x => x + 1); }
   function changeLevel(code) { setHomeBusy(true); setLevel(code); }
@@ -149,19 +151,28 @@ function App() {
   return (
     <div className="app-shell">
       <header className="topbar">
-        <button className="brand" onClick={() => setView('home')} aria-label="На головну">
-          <span className="brand-mark">М</span><span><strong>Мовний міст</strong><small>Українська для життя</small></span>
+        <button className="brand" onClick={() => setView('home')} title="На головну">
+          <span className="brand-mark" aria-hidden="true"></span><strong>Мовний міст</strong>
         </button>
         <nav className={`nav ${mobileOpen ? 'nav-open' : ''}`}>
-          {nav.map(([id,label]) => <button key={id} className={view===id?'active':''} onClick={() => id==='home'?setView(id):requireAuth(id)}>{label}</button>)}
+          {nav.map(([id,label]) => <button key={id} className={view===id?'active':''} onClick={() => id==='home'?(setView(id), setMobileOpen(false)):requireAuth(id)}>{label}</button>)}
         </nav>
         <div className="top-actions">
-          <span className={`server-pill ${serverOk===false?'offline':''}`}><span></span>{serverOk===false?'API недоступне':'API online'}</span>
-          {user ? <button className="user-btn" onClick={logout}><CircleUserRound size={19}/><span>{user.displayName}</span><LogOut size={16}/></button>
+          {user ? <div className="user-menu">
+              <button className="user-btn" aria-haspopup="menu" aria-expanded={userMenuOpen} onClick={() => setUserMenuOpen(x=>!x)}>
+                <span className="avatar">{user.displayName.slice(0,1).toUpperCase()}</span><span className="user-name">{user.displayName}</span><ChevronDown size={16}/>
+              </button>
+              {userMenuOpen && <div className="user-dropdown" role="menu">
+                <div className="user-dropdown-head"><strong>{user.displayName}</strong><small>{user.email}</small></div>
+                <button role="menuitem" onClick={() => { setUserMenuOpen(false); requireAuth('progress'); }}>Мій прогрес</button>
+                <button role="menuitem" className="danger" onClick={() => { setUserMenuOpen(false); logout(); }}><LogOut size={16}/> Вийти</button>
+              </div>}
+            </div>
                 : <button className="btn btn-primary" onClick={() => setAuthOpen(true)}><LogIn size={17}/> Увійти</button>}
-          <button className="menu-btn" onClick={() => setMobileOpen(x=>!x)}>{mobileOpen?<X/>:<Menu/>}</button>
+          <button className="menu-btn" aria-label={mobileOpen?'Закрити меню':'Відкрити меню'} onClick={() => setMobileOpen(x=>!x)}>{mobileOpen?<X/>:<Menu/>}</button>
         </div>
       </header>
+      {serverOk===false && <div className="server-banner" role="alert">Сервер тимчасово недоступний. Спробуйте за хвилину. <button onClick={loadHome}><RefreshCw size={15}/> Оновити</button></div>}
 
       <main>
         {view === 'home' && Home()}
@@ -171,7 +182,7 @@ function App() {
         {view === 'test' && Test()}
       </main>
 
-      <footer><span>© 2026 «Мовний міст»</span><span>Навчальний MVP · A1–A2</span></footer>
+      <footer><span>© 2026 «Мовний міст»</span><span>Навчальний застосунок · рівні A1–A2</span></footer>
 
       {authOpen && AuthModal()}
       {toast && <div className="toast"><CheckCircle2 size={18}/>{toast}</div>}
@@ -179,19 +190,27 @@ function App() {
   );
 
   function Home() {
+    const done = progress.length;
+    const average = done ? Math.round(progress.reduce((a,x)=>a+Number(x.bestScorePercent),0)/done) : 0;
     return <>
       <section className="hero">
-        <div className="hero-copy"><span className="eyebrow">Вивчай те, що знадобиться сьогодні</span><h1>Українська для реальних <em>життєвих ситуацій</em></h1><p>Обери тему, вивчи потрібні слова й репліки, збережи їх у словник та перевір себе коротким тестом.</p>
-          <div className="hero-badges"><span><BookOpen size={18}/> Практичні фрази</span><span><GraduationCap size={18}/> Рівні A1–A2</span><span><Trophy size={18}/> Прогрес</span></div>
+        <div className="hero-copy"><span className="hero-pill">Рівні A1–A2</span><h1>Українська, яка знадобиться вже сьогодні</h1><p>Кав’ярня, транспорт, магазин: короткі фрази для живих ситуацій і тест за 2 хвилини.</p>
+          <a className="btn btn-cta" href="#modules">Почати навчання <ArrowRight size={18}/></a>
         </div>
-        <div className="hero-card"><div className="dialog-line ua">Рахунок, будь ласка.</div><div className="dialog-line en">The bill, please.</div><div className="mini-note">У кав’ярні · A1</div></div>
+        {user && done > 0
+          ? <div className="hero-card"><span className="hero-card-title">Ваш прогрес</span><div className="ring-row"><div className="ring" style={{'--p': `${average}%`}}><b>{average}%</b></div><div><strong>{done} з {situations.length || done} модулів</strong><small>середній найкращий результат</small></div></div></div>
+          : <div className="hero-card"><span className="hero-card-title">Фраза дня · У кав’ярні</span><div className="phrase-ua">Рахунок, будь ласка.</div><div className="phrase-en">The bill, please.</div></div>}
       </section>
-      <section className="content-section">
-        <div className="section-head"><div><span className="eyebrow">Навчальні модулі</span><h2>Оберіть ситуацію</h2></div>
-          <div className="filters"><div className="search"><Search size={17}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Пошук ситуації…"/></div><select value={level} onChange={e=>changeLevel(e.target.value)}>{(levels.length?levels:[{code:'A1'},{code:'A2'}]).map(l=><option key={l.code} value={l.code}>{l.code}</option>)}</select></div>
+      <section className="content-section" id="modules">
+        <div className="section-head"><h2>Оберіть ситуацію</h2>
+          <div className="filters"><label className="search"><Search size={18}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Пошук ситуації…" aria-label="Пошук ситуації"/></label>
+            <div className="level-switch" role="group" aria-label="Рівень">{(levels.length?levels:[{code:'A1'},{code:'A2'}]).map(l=><button key={l.code} className={level===l.code?'active':''} aria-pressed={level===l.code} onClick={()=>changeLevel(l.code)}>{l.code}</button>)}</div></div>
         </div>
-        {homeBusy ? <Loading text="Отримуємо модулі з Back-end…"/> : homeError ? <ErrorState message={homeError} onRetry={loadHome}/> :
-          <div className="situation-grid">{filtered.map(s=><button className="situation-card" key={s.id} onClick={()=>openSituation(s)}><div className={`card-icon tone-${s.slug}`}>{SITUATION_ICONS[s.slug] ?? '🎓'}</div><span className="level-tag">{s.level}</span><h3>{s.title}</h3><p>{s.description}</p><span className="card-link">Почати навчання →</span></button>)}{filtered.length===0&&<div className="empty">Нічого не знайдено.</div>}</div>}
+        {homeBusy ? <div className="situation-grid">{[0,1,2].map(i=><div key={i} className="situation-card skeleton" aria-hidden="true"></div>)}</div> : homeError ? <ErrorState message={homeError} onRetry={loadHome}/> :
+          <div className="situation-grid">{filtered.map(s=><button className="situation-card" key={s.id} onClick={()=>openSituation(s)}><span className="card-icon" aria-hidden="true">{SITUATION_ICONS[s.slug] ?? '🎓'}</span><h3>{s.title}</h3><p>{s.description}</p><span className="card-meta"><span>{s.level}</span><span className="card-go" aria-hidden="true"><ArrowRight size={18}/></span></span></button>)}
+            {filtered.length===0&&(situations.length===0
+              ? <div className="empty">Модулі рівня {level} готуються. <button className="btn btn-secondary" onClick={()=>changeLevel('A1')}>Перейти до A1</button></div>
+              : <div className="empty">За запитом «{query}» нічого не знайдено.</div>)}</div>}
       </section>
     </>;
   }
