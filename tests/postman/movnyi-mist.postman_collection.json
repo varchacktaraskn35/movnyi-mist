@@ -1,0 +1,65 @@
+{
+  "info": {
+    "name": "Movnyi Mist API (ПЗ 23)",
+    "description": "Автотести API для Postman / newman. Базова адреса задається змінною baseUrl.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080/api" }
+  ],
+  "item": [
+    {
+      "name": "GET /levels",
+      "request": { "method": "GET", "url": "{{baseUrl}}/levels" },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status code is 200\", function () { pm.response.to.have.status(200); });",
+              "pm.test(\"Повертає рівні A1 і A2\", function () {",
+              "    const codes = pm.response.json().map(l => l.code);",
+              "    pm.expect(codes).to.include.members([\"A1\", \"A2\"]);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "GET /situations?level=A1",
+      "request": { "method": "GET", "url": { "raw": "{{baseUrl}}/situations?level=A1", "host": ["{{baseUrl}}"], "path": ["situations"], "query": [{ "key": "level", "value": "A1" }] } },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status code is 200\", function () { pm.response.to.have.status(200); });",
+              "pm.test(\"Кожен модуль має slug і title\", function () {",
+              "    pm.response.json().forEach(s => { pm.expect(s).to.have.property(\"slug\"); pm.expect(s).to.have.property(\"title\"); });",
+              "});",
+              "pm.test(\"Відповідь швидша за 500 мс\", function () { pm.expect(pm.response.responseTime).to.be.below(500); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "GET /dictionary без токена",
+      "request": { "method": "GET", "url": "{{baseUrl}}/dictionary" },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status code is 401\", function () { pm.response.to.have.status(401); });"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

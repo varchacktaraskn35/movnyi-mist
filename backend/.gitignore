@@ -9,3 +9,6 @@
 .env.*
 !.env.example
 appsettings.Production.json
+
+# Результати тестів і покриття
+**/TestResults/
