@@ -1,8 +1,8 @@
-using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using MovnyiMist.Api.Data;
+using MovnyiMist.Api.Extensions;
 
 namespace MovnyiMist.Api.Controllers;
 
@@ -14,7 +14,7 @@ public class ProgressController(AppDbContext db) : ControllerBase
     [HttpGet]
     public async Task<IActionResult> GetMine()
     {
-        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier)!;
+        var userId = User.GetUserId();
 
         var progress = await db.Progress
             .AsNoTracking()

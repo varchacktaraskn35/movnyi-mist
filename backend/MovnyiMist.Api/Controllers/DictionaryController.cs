@@ -1,8 +1,8 @@
-using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using MovnyiMist.Api.Data;
+using MovnyiMist.Api.Extensions;
 using MovnyiMist.Api.Models;
 
 namespace MovnyiMist.Api.Controllers;
@@ -12,7 +12,7 @@ namespace MovnyiMist.Api.Controllers;
 [Route("api/dictionary")]
 public class DictionaryController(AppDbContext db) : ControllerBase
 {
-    private string UserId => User.FindFirstValue(ClaimTypes.NameIdentifier)!;
+    private string UserId => User.GetUserId();
 
     [HttpGet]
     public async Task<IActionResult> GetMine()

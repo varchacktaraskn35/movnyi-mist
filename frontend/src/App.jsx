@@ -6,6 +6,7 @@ import {
 import { api, clearSession, getStoredUser, saveSession } from './api.js';
 import { ErrorState, Loading } from './components/Ui.jsx';
 
+const SITUATION_ICONS = { cafe: '☕', transport: '🚌', shop: '🛒' };
 const initialAuth = { mode: 'login', email: '', displayName: '', password: '', levelId: 1 };
 
 function App() {
@@ -190,7 +191,7 @@ function App() {
           <div className="filters"><div className="search"><Search size={17}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Пошук ситуації…"/></div><select value={level} onChange={e=>changeLevel(e.target.value)}>{(levels.length?levels:[{code:'A1'},{code:'A2'}]).map(l=><option key={l.code} value={l.code}>{l.code}</option>)}</select></div>
         </div>
         {homeBusy ? <Loading text="Отримуємо модулі з Back-end…"/> : homeError ? <ErrorState message={homeError} onRetry={loadHome}/> :
-          <div className="situation-grid">{filtered.map((s,i)=><button className="situation-card" key={s.id} onClick={()=>openSituation(s)}><div className={`card-icon tone-${i%4}`}>{['☕','🚌','🛒','🎓'][i%4]}</div><span className="level-tag">{s.level}</span><h3>{s.title}</h3><p>{s.description}</p><span className="card-link">Почати навчання →</span></button>)}{filtered.length===0&&<div className="empty">Нічого не знайдено.</div>}</div>}
+          <div className="situation-grid">{filtered.map(s=><button className="situation-card" key={s.id} onClick={()=>openSituation(s)}><div className={`card-icon tone-${s.slug}`}>{SITUATION_ICONS[s.slug] ?? '🎓'}</div><span className="level-tag">{s.level}</span><h3>{s.title}</h3><p>{s.description}</p><span className="card-link">Почати навчання →</span></button>)}{filtered.length===0&&<div className="empty">Нічого не знайдено.</div>}</div>}
       </section>
     </>;
   }
