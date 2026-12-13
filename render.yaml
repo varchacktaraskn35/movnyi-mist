@@ -24,6 +24,8 @@ services:
         value: https://movnyi-mist-web.onrender.com
       - key: Features__Swagger
         value: "false"
+      - key: Features__ForwardedHeaders
+        value: "true"
 
   - type: web
     name: movnyi-mist-web
