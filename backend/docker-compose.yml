@@ -1,34 +1,59 @@
+# Повний стек «Мовного мосту»: PostgreSQL + API + front-end.
+# Запуск: скопіювати .env.example у .env, змінити паролі, потім
+#   docker compose up --build -d
 services:
   db:
     image: postgres:16-alpine
+    restart: unless-stopped
     environment:
-      POSTGRES_DB: movnyi_mist
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: ${POSTGRES_DB:-movnyi_mist}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required (see .env.example)}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - movnyi_mist_db:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d movnyi_mist"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-movnyi_mist}"]
       interval: 5s
       timeout: 5s
       retries: 10
 
   api:
     build: .
+    restart: unless-stopped
     depends_on:
       db:
         condition: service_healthy
     environment:
-      ASPNETCORE_ENVIRONMENT: Development
-      ConnectionStrings__DefaultConnection: Host=db;Port=5432;Database=movnyi_mist;Username=postgres;Password=postgres
-      Jwt__Key: docker-dev-only-change-this-key-before-production-2026
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Production}
+      ConnectionStrings__DefaultConnection: Host=db;Port=5432;Database=${POSTGRES_DB:-movnyi_mist};Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD}
+      Jwt__Key: ${JWT_KEY:?JWT_KEY is required, at least 32 characters (see .env.example)}
       Jwt__Issuer: MovnyiMist.Api
       Jwt__Audience: MovnyiMist.Client
-      Cors__Origins__0: http://localhost:5173
+      Cors__Origins__0: ${FRONTEND_ORIGIN:-http://localhost:5173}
+      Features__Swagger: ${FEATURE_SWAGGER:-false}
+      Features__HttpsRedirection: "false"
     ports:
       - "8080:8080"
+    healthcheck:
+      # в образі aspnet немає curl/wget, тому перевіряємо, що порт 8080 приймає з'єднання
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080' || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  web:
+    build:
+      context: ../frontend
+      args:
+        VITE_API_URL: ${PUBLIC_API_URL:-http://localhost:8080/api}
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "5173:80"
 
 volumes:
   movnyi_mist_db:

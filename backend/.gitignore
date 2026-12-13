@@ -6,4 +6,6 @@
 *.user
 *.suo
 .env
+.env.*
+!.env.example
 appsettings.Production.json
