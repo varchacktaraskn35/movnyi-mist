@@ -42,17 +42,19 @@ function App() {
   const [result, setResult] = useState(null);
   const [toast, setToast] = useState('');
 
-  async function loadHome() {
-    setHomeBusy(true); setHomeError('');
-    try {
-      const [lvls, sits] = await Promise.all([api('/levels'), api(`/situations?level=${level}`)]);
-      setLevels(lvls); setSituations(sits); setServerOk(true);
-    } catch (e) {
-      setHomeError(e.message); setServerOk(false);
-    } finally { setHomeBusy(false); }
-  }
+  const [homeReload, setHomeReload] = useState(0);
 
-  useEffect(() => { loadHome(); }, [level]);
+  useEffect(() => {
+    let active = true;
+    Promise.all([api('/levels'), api(`/situations?level=${level}`)])
+      .then(([lvls, sits]) => { if (active) { setLevels(lvls); setSituations(sits); setServerOk(true); setHomeError(''); } })
+      .catch(e => { if (active) { setHomeError(e.message); setServerOk(false); } })
+      .finally(() => { if (active) setHomeBusy(false); });
+    return () => { active = false; };
+  }, [level, homeReload]);
+
+  function loadHome() { setHomeBusy(true); setHomeReload(x => x + 1); }
+  function changeLevel(code) { setHomeBusy(true); setLevel(code); }
 
   function notify(text) {
     setToast(text);
@@ -60,7 +62,12 @@ function App() {
   }
 
   function requireAuth(target) {
-    if (user) { setView(target); setMobileOpen(false); return; }
+    if (user) {
+      setView(target); setMobileOpen(false);
+      if (target === 'dictionary') loadDictionary();
+      if (target === 'progress') loadProgress();
+      return;
+    }
     setAuthOpen(true); setAuthError('');
   }
 
@@ -79,7 +86,6 @@ function App() {
       setDictionaryError(e.message);
     } finally { setDictionaryBusy(false); }
   }
-  useEffect(() => { if (view === 'dictionary' && user) loadDictionary(); }, [view, user]);
 
   async function addToDictionary(id) {
     if (!user) { setAuthOpen(true); return; }
@@ -98,7 +104,6 @@ function App() {
     catch (e) { setProgressError(e.message); }
     finally { setProgressBusy(false); }
   }
-  useEffect(() => { if (view === 'progress' && user) loadProgress(); }, [view, user]);
 
   async function startTest() {
     if (!selected) return;
@@ -182,7 +187,7 @@ function App() {
       </section>
       <section className="content-section">
         <div className="section-head"><div><span className="eyebrow">Навчальні модулі</span><h2>Оберіть ситуацію</h2></div>
-          <div className="filters"><div className="search"><Search size={17}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Пошук ситуації…"/></div><select value={level} onChange={e=>setLevel(e.target.value)}>{(levels.length?levels:[{code:'A1'},{code:'A2'}]).map(l=><option key={l.code} value={l.code}>{l.code}</option>)}</select></div>
+          <div className="filters"><div className="search"><Search size={17}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Пошук ситуації…"/></div><select value={level} onChange={e=>changeLevel(e.target.value)}>{(levels.length?levels:[{code:'A1'},{code:'A2'}]).map(l=><option key={l.code} value={l.code}>{l.code}</option>)}</select></div>
         </div>
         {homeBusy ? <Loading text="Отримуємо модулі з Back-end…"/> : homeError ? <ErrorState message={homeError} onRetry={loadHome}/> :
           <div className="situation-grid">{filtered.map((s,i)=><button className="situation-card" key={s.id} onClick={()=>openSituation(s)}><div className={`card-icon tone-${i%4}`}>{['☕','🚌','🛒','🎓'][i%4]}</div><span className="level-tag">{s.level}</span><h3>{s.title}</h3><p>{s.description}</p><span className="card-link">Почати навчання →</span></button>)}{filtered.length===0&&<div className="empty">Нічого не знайдено.</div>}</div>}
@@ -212,7 +217,7 @@ function App() {
 
   function Test() {
     return <section className="content-section narrow"><button className="back" onClick={()=>setView('learning')}><ChevronLeft size={18}/> До матеріалу</button><span className="eyebrow">Самоперевірка</span><h1>{test?.title || `Тест: ${selected?.title||''}`}</h1>
-      {testBusy&&!test?<Loading/>:testError&&!test?<ErrorState message={testError} onRetry={startTest}/>:result?<div className="result-card"><div className="score-ring"><strong>{result.scorePercent}%</strong><span>{result.correct} з {result.total}</span></div><div><h2>{result.scorePercent>=80?'Чудовий результат!':'Матеріал варто повторити'}</h2><p>Результат збережено у вашому профілі. Найкращий бал відображатиметься у розділі «Прогрес».</p><div className="result-actions"><button className="btn btn-primary" onClick={()=>{setView('progress');}}>Переглянути прогрес</button><button className="btn btn-secondary" onClick={startTest}>Спробувати ще раз</button></div></div></div>:
+      {testBusy&&!test?<Loading/>:testError&&!test?<ErrorState message={testError} onRetry={startTest}/>:result?<div className="result-card"><div className="score-ring"><strong>{result.scorePercent}%</strong><span>{result.correct} з {result.total}</span></div><div><h2>{result.scorePercent>=80?'Чудовий результат!':'Матеріал варто повторити'}</h2><p>Результат збережено у вашому профілі. Найкращий бал відображатиметься у розділі «Прогрес».</p><div className="result-actions"><button className="btn btn-primary" onClick={()=>requireAuth('progress')}>Переглянути прогрес</button><button className="btn btn-secondary" onClick={startTest}>Спробувати ще раз</button></div></div></div>:
       test&&<div className="questions">{test.questions.map((q,index)=><article className="question" key={q.id}><div className="question-number">{index+1}</div><h3>{q.prompt}</h3><div className="options">{q.options.map(opt=><label key={opt} className={answers[q.id]===opt?'selected':''}><input type="radio" name={`q-${q.id}`} value={opt} checked={answers[q.id]===opt} onChange={()=>setAnswers(a=>({...a,[q.id]:opt}))}/><span>{opt}</span></label>)}</div></article>)}{testError&&<div className="form-error">{testError}</div>}<button className="btn btn-primary submit-test" disabled={testBusy} onClick={submitTest}>{testBusy?'Перевіряємо…':'Завершити тест'}</button></div>}
     </section>;
   }
