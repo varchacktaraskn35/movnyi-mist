@@ -1,6 +1,9 @@
 using System.Text;
+using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
@@ -41,6 +44,10 @@ builder.Services
         options.Password.RequireLowercase = true;
         options.Password.RequireNonAlphanumeric = false;
         options.User.RequireUniqueEmail = true;
+        // B-02: після 5 невдалих спроб обліковий запис блокується на 15 хвилин
+        options.Lockout.AllowedForNewUsers = true;
+        options.Lockout.MaxFailedAccessAttempts = 5;
+        options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
     })
     .AddEntityFrameworkStores<AppDbContext>();
 
@@ -62,6 +69,20 @@ builder.Services
     });
 
 builder.Services.AddAuthorization();
+
+// B-02: не більше 5 запитів на хвилину до /api/auth/* з однієї IP-адреси
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("auth", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 5, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+    options.OnRejected = async (ctx, token) =>
+    {
+        ctx.HttpContext.Response.ContentType = "application/json";
+        await ctx.HttpContext.Response.WriteAsync("{\"error\":\"Забагато спроб. Спробуйте через хвилину.\"}", token);
+    };
+});
 builder.Services.AddHealthChecks().AddDbContextCheck<AppDbContext>("database");
 builder.Services.AddScoped<TokenService>();
 builder.Services.AddSingleton<TestScoringService>();
@@ -112,6 +133,16 @@ builder.Services.AddCors(options =>
 
 var app = builder.Build();
 
+// За зворотним проксі хостингу (Render) реальна IP-адреса клієнта приходить у X-Forwarded-For;
+// без цього rate limiter вважав би всіх користувачів одним клієнтом.
+if (app.Configuration.GetValue("Features:ForwardedHeaders", false))
+{
+    var forwarded = new ForwardedHeadersOptions { ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto };
+    forwarded.KnownNetworks.Clear();
+    forwarded.KnownProxies.Clear();
+    app.UseForwardedHeaders(forwarded);
+}
+
 app.UseMiddleware<ExceptionHandlingMiddleware>();
 
 // Прапорці функцій (feature flags) задаються змінними середовища Features__*.
@@ -124,6 +155,7 @@ if (app.Configuration.GetValue("Features:Swagger", app.Environment.IsDevelopment
 if (app.Configuration.GetValue("Features:HttpsRedirection", false))
     app.UseHttpsRedirection();
 app.UseCors("Frontend");
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
