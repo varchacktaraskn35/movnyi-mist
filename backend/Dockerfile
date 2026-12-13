@@ -1,7 +1,9 @@
 FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build
 WORKDIR /src
-COPY MovnyiMist.Api/MovnyiMist.Api.csproj MovnyiMist.Api/
-RUN dotnet restore MovnyiMist.Api/MovnyiMist.Api.csproj
+# global.json фіксує мажорну версію SDK, packages.lock.json — точні версії пакетів
+COPY global.json Directory.Build.props ./
+COPY MovnyiMist.Api/MovnyiMist.Api.csproj MovnyiMist.Api/packages.lock.json MovnyiMist.Api/
+RUN dotnet restore MovnyiMist.Api/MovnyiMist.Api.csproj --locked-mode
 COPY .editorconfig ./
 COPY MovnyiMist.Api/ MovnyiMist.Api/
 RUN dotnet publish MovnyiMist.Api/MovnyiMist.Api.csproj -c Release -o /app/publish /p:UseAppHost=false --no-restore
